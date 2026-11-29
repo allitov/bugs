@@ -13,16 +13,20 @@ import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import io.allitov.bugs.R
-import io.allitov.bugs.data.AppDatabase
+import io.allitov.bugs.data.ScoreDao
 import io.allitov.bugs.data.ScoreWithPlayer
 import io.allitov.bugs.model.GameSettings
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /** Вкладка «Рекорды»: лучшие результаты раундов с фильтрами по сложности и длительности игры. */
 class RecordsFragment : Fragment() {
+
+    /** DAO рекордов — из Koin. */
+    private val scoreDao: ScoreDao by inject()
 
     private lateinit var listView: ListView
     private lateinit var emptyView: TextView
@@ -101,7 +105,7 @@ class RecordsFragment : Fragment() {
 
     private fun loadRecords() {
         viewLifecycleOwner.lifecycleScope.launch {
-            allRecords = AppDatabase.get(requireContext()).scoreDao().getTopWithPlayers()
+            allRecords = scoreDao.getTopWithPlayers()
             applyFilter()
         }
     }

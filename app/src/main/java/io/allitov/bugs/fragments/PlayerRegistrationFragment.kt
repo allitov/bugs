@@ -16,17 +16,23 @@ import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import io.allitov.bugs.R
-import io.allitov.bugs.data.AppDatabase
+import io.allitov.bugs.data.PlayerDao
 import io.allitov.bugs.data.PlayerEntity
 import io.allitov.bugs.data.PlayerSession
 import io.allitov.bugs.model.GameSettingsStore
 import io.allitov.bugs.model.Player
 import io.allitov.bugs.model.ZodiacSign
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 import java.util.Calendar
 
 /** Вкладка «Игрок»: регистрация новых игроков с сохранением в базу. */
 class PlayerRegistrationFragment : Fragment() {
+
+    /** DAO игроков, сессия игрока и настройки игры — из Koin. */
+    private val playerDao: PlayerDao by inject()
+    private val playerSession: PlayerSession by inject()
+    private val settingsStore: GameSettingsStore by inject()
 
     private lateinit var etFullName: EditText
     private lateinit var rgGender: RadioGroup
@@ -94,7 +100,7 @@ class PlayerRegistrationFragment : Fragment() {
         }
 
         val course = spCourse.selectedItemPosition + 1
-        val difficulty = GameSettingsStore.current.difficulty
+        val difficulty = settingsStore.current.difficulty
         val birthDate = "%02d.%02d.%04d".format(birthDay, birthMonth + 1, birthYear)
         val zodiac = ZodiacSign.from(birthDay, birthMonth + 1)
         val player = PlayerEntity(
@@ -107,11 +113,10 @@ class PlayerRegistrationFragment : Fragment() {
         )
 
         viewLifecycleOwner.lifecycleScope.launch {
-            val dao = AppDatabase.get(requireContext()).playerDao()
-            val id = dao.insert(player)
+            val id = playerDao.insert(player)
             val saved = player.copy(id = id)
-            PlayerSession.current = saved
-            PlayerSession.persist(requireContext(), saved)
+            playerSession.current = saved
+            playerSession.persist(saved)
 
             val domainPlayer = Player(fullName, gender, course, difficulty, birthDate, zodiac)
             tvResult.text = domainPlayer.toString()

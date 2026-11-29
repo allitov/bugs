@@ -29,6 +29,7 @@ data class GameSettings(
     }
 }
 
-object GameSettingsStore {
+/** Хранилище текущих настроек игры; единственный экземпляр создаёт Koin. */
+class GameSettingsStore {
     var current = GameSettings()
 }

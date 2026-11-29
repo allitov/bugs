@@ -16,14 +16,19 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import io.allitov.bugs.data.AppDatabase
+import io.allitov.bugs.data.PlayerDao
 import io.allitov.bugs.data.PlayerEntity
 import io.allitov.bugs.data.PlayerSession
 import io.allitov.bugs.model.ZodiacSign
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 
 /** Главное игровое меню: выбор игрока через нижний лист, запуск раунда и переходы к игроку, рекордам, правилам, авторам и настройкам. */
 class GameMenuActivity : AppCompatActivity() {
+
+    /** DAO игроков и сессия текущего игрока — из Koin. */
+    private val playerDao: PlayerDao by inject()
+    private val playerSession: PlayerSession by inject()
 
     private lateinit var playerPicker: View
     private lateinit var tvPlayerPicker: TextView
@@ -53,7 +58,7 @@ class GameMenuActivity : AppCompatActivity() {
     }
 
     private fun updateCurrentPlayer() {
-        val player = PlayerSession.current
+        val player = playerSession.current
         tvPlayerPicker.text = if (player != null) {
             player.fullName
         } else {
@@ -64,10 +69,10 @@ class GameMenuActivity : AppCompatActivity() {
     /** Загружает список игроков и восстанавливает последнего выбранного (id хранится в настройках). */
     private fun loadPlayers() {
         lifecycleScope.launch {
-            players = AppDatabase.get(this@GameMenuActivity).playerDao().getAll()
-            if (PlayerSession.current == null) {
-                val lastId = PlayerSession.loadLastPlayerId(this@GameMenuActivity)
-                players.find { it.id == lastId }?.let { PlayerSession.current = it }
+            players = playerDao.getAll()
+            if (playerSession.current == null) {
+                val lastId = playerSession.loadLastPlayerId()
+                players.find { it.id == lastId }?.let { playerSession.current = it }
             }
             updateCurrentPlayer()
         }
@@ -105,8 +110,8 @@ class GameMenuActivity : AppCompatActivity() {
     }
 
     private fun selectPlayer(player: PlayerEntity) {
-        PlayerSession.current = player
-        PlayerSession.persist(this, player)
+        playerSession.current = player
+        playerSession.persist(player)
         updateCurrentPlayer()
         playerPicker.setBackgroundResource(R.drawable.bg_spinner)
     }
@@ -123,12 +128,11 @@ class GameMenuActivity : AppCompatActivity() {
 
     private fun deletePlayer(player: PlayerEntity, onDeleted: () -> Unit) {
         lifecycleScope.launch {
-            val dao = AppDatabase.get(this@GameMenuActivity).playerDao()
-            dao.delete(player)
-            players = dao.getAll()
-            if (PlayerSession.current?.id == player.id) {
-                PlayerSession.current = null
-                PlayerSession.persist(this@GameMenuActivity, null)
+            playerDao.delete(player)
+            players = playerDao.getAll()
+            if (playerSession.current?.id == player.id) {
+                playerSession.current = null
+                playerSession.persist(null)
                 updateCurrentPlayer()
             }
             Toast.makeText(
@@ -159,7 +163,7 @@ class GameMenuActivity : AppCompatActivity() {
             item.findViewById<TextView>(R.id.tvDetails).text =
                 getString(R.string.item_player_details, player.course)
             item.findViewById<View>(R.id.ivSelected).isVisible =
-                player.id == PlayerSession.current?.id
+                player.id == playerSession.current?.id
             item.findViewById<ImageView>(R.id.ivDelete).setOnClickListener {
                 onDelete(getItem(position))
             }
@@ -168,7 +172,7 @@ class GameMenuActivity : AppCompatActivity() {
     }
 
     private fun startGame() {
-        if (PlayerSession.current == null) {
+        if (playerSession.current == null) {
             Toast.makeText(this, R.string.menu_select_player_required, Toast.LENGTH_LONG).show()
             playerPicker.setBackgroundResource(R.drawable.bg_spinner_error)
             showPlayerPicker()

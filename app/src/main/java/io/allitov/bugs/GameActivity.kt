@@ -10,16 +10,30 @@ import androidx.lifecycle.lifecycleScope
 import io.allitov.bugs.data.GoldRateRepository
 import io.allitov.bugs.data.GoldRateStore
 import io.allitov.bugs.game.GameEngine
-import io.allitov.bugs.model.GameSettingsStore
 import io.allitov.bugs.view.GameFieldView
 import io.allitov.bugs.widget.GoldRateWidgetProvider
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
+import org.koin.androidx.viewmodel.ext.android.viewModel
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Экран раунда: игровое поле с бегающими жуками и индикаторы очков и времени. */
+/**
+ * Экран раунда: игровое поле с бегающими жуками и индикаторы очков и времени.
+ *
+ * Состояние раунда (очки, жуки, таймер) живёт в [GameViewModel], которую Koin
+ * выдаёт заново при каждом пересоздании активности, поэтому поворот экрана
+ * не сбрасывает очки.
+ */
 class GameActivity : AppCompatActivity() {
+
+    /** Состояние раунда; переживает поворот экрана. */
+    private val gameViewModel: GameViewModel by viewModel()
+
+    /** Источник курса золота ЦБ и его кеш — из Koin. */
+    private val goldRateRepository: GoldRateRepository by inject()
+    private val goldRateStore: GoldRateStore by inject()
 
     private lateinit var gameField: GameFieldView
 
@@ -28,12 +42,17 @@ class GameActivity : AppCompatActivity() {
         setContentView(R.layout.activity_game)
 
         gameField = findViewById(R.id.gameField)
+        // Представление рисует состояние движка, а не владеет им: движок общий
+        // для всех пересозданий активности и переживает поворот экрана
+        gameField.engine = gameViewModel.engine
+
         val scoreView = findViewById<TextView>(R.id.tvScore)
         val timeView = findViewById<TextView>(R.id.tvTimeLeft)
         val tiltBonusView = findViewById<TextView>(R.id.tvTiltBonus)
 
-        scoreView.text = getString(R.string.score_value, 0)
-        timeView.text = getString(R.string.time_left_value, GameSettingsStore.current.roundDurationSeconds)
+        // Начальные значения берём из движка: после поворота они не нулевые
+        scoreView.text = getString(R.string.score_value, gameViewModel.engine.score)
+        timeView.text = getString(R.string.time_left_value, gameViewModel.engine.timeLeftSeconds)
 
         gameField.onStateChanged = { score, timeLeft, _, _, tiltSecondsLeft ->
             scoreView.text = getString(R.string.score_value, score)
@@ -46,7 +65,7 @@ class GameActivity : AppCompatActivity() {
             }
         }
         gameField.onRoundFinished = {
-            val intent = GameResultsActivity.createIntent(this, gameField.currentStats)
+            val intent = GameResultsActivity.createIntent(this, gameViewModel.currentStats)
             startActivity(intent)
             finish()
         }
@@ -61,14 +80,13 @@ class GameActivity : AppCompatActivity() {
      * показывает игроку текущую цену золота.
      */
     private fun loadGoldRate() {
-        val repository = GoldRateRepository(applicationContext)
-        val updatedAtBefore = GoldRateStore.updatedAt(applicationContext)
+        val updatedAtBefore = goldRateStore.updatedAt()
         lifecycleScope.launch {
-            val pricePerGram = repository.loadGoldPricePerGram()
+            val pricePerGram = goldRateRepository.loadGoldPricePerGram()
                 ?: GameEngine.DEFAULT_GOLD_PRICE_PER_GRAM
             gameField.setGoldPricePerGram(pricePerGram)
             GoldRateWidgetProvider.refreshAll(applicationContext)
-            if (GoldRateStore.updatedAt(applicationContext) != updatedAtBefore) {
+            if (goldRateStore.updatedAt() != updatedAtBefore) {
                 showGoldRateToast(pricePerGram)
             }
         }

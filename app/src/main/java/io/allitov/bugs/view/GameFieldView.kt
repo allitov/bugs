@@ -15,7 +15,6 @@ import io.allitov.bugs.game.TiltBonusSoundPlayer
 import io.allitov.bugs.game.TiltSensor
 import io.allitov.bugs.model.Bonus
 import io.allitov.bugs.model.Bug
-import io.allitov.bugs.model.GameSettingsStore
 import io.allitov.bugs.model.GameStats
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -30,7 +29,11 @@ class GameFieldView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private val engine = GameEngine(GameSettingsStore.current)
+    /**
+     * Игровая логика: приходит из [io.allitov.bugs.GameViewModel] (Koin) и
+     * переживает поворот экрана — представление только рисует состояние движка.
+     */
+    var engine: GameEngine? = null
 
     /** Вызывается на каждом кадре: очки, оставшееся время, попадания, промахи
      *  и секунды до конца действия бонуса наклона. */
@@ -42,11 +45,11 @@ class GameFieldView @JvmOverloads constructor(
 
     /** Итоги текущего раунда. */
     val currentStats: GameStats
-        get() = engine.toStats()
+        get() = requireNotNull(engine) { "Движок не подключён: задайте engine до начала раунда" }.toStats()
 
     /** Задаёт курс золота ЦБ (рублей за грамм): от него зависят очки за золотого таракана. */
     fun setGoldPricePerGram(pricePerGram: Double) {
-        engine.setGoldPricePerGram(pricePerGram)
+        engine?.setGoldPricePerGram(pricePerGram)
     }
 
     private val drawables = mutableMapOf<Int, Drawable>()
@@ -54,7 +57,7 @@ class GameFieldView @JvmOverloads constructor(
     private val effectPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private val tiltSensor = TiltSensor(context).apply {
-        onTiltChanged = { x, y -> engine.setTilt(x, y) }
+        onTiltChanged = { x, y -> engine?.setTilt(x, y) }
     }
 
     private val tiltSounds = TiltBonusSoundPlayer(context)
@@ -66,6 +69,11 @@ class GameFieldView @JvmOverloads constructor(
     private val frameRunnable = object : Runnable {
         override fun run() {
             if (!running) return
+            val engine = engine
+            if (engine == null) {
+                postOnAnimation(this)
+                return
+            }
             val now = System.nanoTime()
             val deltaSeconds = if (lastFrameTimeNanos == 0L) {
                 0f
@@ -123,6 +131,7 @@ class GameFieldView @JvmOverloads constructor(
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
         super.onSizeChanged(width, height, oldWidth, oldHeight)
+        val engine = engine ?: return
         if (width <= 0 || height <= 0) return
         val logicalHeight = GameEngine.LOGICAL_FIELD_WIDTH * height / width
         engine.setFieldSize(GameEngine.LOGICAL_FIELD_WIDTH, logicalHeight)
@@ -131,6 +140,7 @@ class GameFieldView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val engine = engine ?: return
         val horizontalScale = width / engine.logicalWidth
         val verticalScale = height / engine.logicalHeight
         engine.bugs.forEach { bug -> drawBug(canvas, bug, horizontalScale, verticalScale) }
@@ -227,6 +237,7 @@ class GameFieldView @JvmOverloads constructor(
     }
 
     private fun handleTap(pixelX: Float, pixelY: Float) {
+        val engine = engine ?: return
         if (engine.isFinished || width == 0 || height == 0) return
         val logicalX = pixelX * engine.logicalWidth / width
         val logicalY = pixelY * engine.logicalHeight / height
