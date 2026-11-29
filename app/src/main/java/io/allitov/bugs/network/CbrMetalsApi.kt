@@ -56,16 +56,11 @@ interface CbrMetalsApi {
         /** Псевдоним встроенного корневого сертификата HARICA в хранилище доверия. */
         private const val HARICA_ROOT_ALIAS = "harica_tls_rsa_root_ca_2021"
 
-        @Volatile
-        private var cached: CbrMetalsApi? = null
-
-        /** Готовый к работе экземпляр API (создаётся лениво и один раз). */
-        fun instance(context: Context): CbrMetalsApi =
-            cached ?: synchronized(this) {
-                cached ?: create(context.applicationContext).also { cached = it }
-            }
-
-        private fun create(context: Context): CbrMetalsApi {
+        /**
+         * Создаёт готовый к работе экземпляр API. Ручной кеш экземпляра больше
+         * не нужен: синглтоном управляет Koin.
+         */
+        fun create(context: Context): CbrMetalsApi {
             val trustManager = CompositeTrustManager(
                 listOf(systemTrustManager(), bundledTrustManager(context))
             )

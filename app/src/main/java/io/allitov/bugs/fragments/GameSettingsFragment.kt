@@ -10,10 +10,14 @@ import androidx.fragment.app.Fragment
 import io.allitov.bugs.model.GameSettings
 import io.allitov.bugs.model.GameSettingsStore
 import io.allitov.bugs.R
+import org.koin.android.ext.android.inject
 
 class GameSettingsFragment : Fragment() {
 
-    private var gameSettings = GameSettingsStore.current
+    /** Хранилище настроек игры — из Koin. */
+    private val settingsStore: GameSettingsStore by inject()
+
+    private var gameSettings = settingsStore.current
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -66,7 +70,7 @@ class GameSettingsFragment : Fragment() {
 
     private fun updateSettings(update: (GameSettings) -> GameSettings) {
         gameSettings = update(gameSettings)
-        GameSettingsStore.current = gameSettings
+        settingsStore.current = gameSettings
     }
 
     private fun simpleSeekBarListener(onProgress: (Int) -> Unit) =

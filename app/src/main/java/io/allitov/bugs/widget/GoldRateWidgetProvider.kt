@@ -7,10 +7,13 @@ import android.content.Context
 import android.widget.RemoteViews
 import io.allitov.bugs.R
 import io.allitov.bugs.data.GoldRateRepository
+import io.allitov.bugs.data.GoldRateStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -23,8 +26,14 @@ import kotlin.math.roundToInt
  * и при обновлении системой (раз в [WIDGET_UPDATE_PERIOD_MILLIS]).
  * Пока данные не загружены или сеть недоступна, показывается последний
  * сохранённый курс или заглушка «нет данных».
+ *
+ * Зависимости берутся из Koin: система создаёт приёмник сама, поэтому
+ * конструкторная инъекция здесь недоступна.
  */
-class GoldRateWidgetProvider : AppWidgetProvider() {
+class GoldRateWidgetProvider : AppWidgetProvider(), KoinComponent {
+
+    private val goldRateStore: GoldRateStore by inject()
+    private val goldRateRepository: GoldRateRepository by inject()
 
     override fun onUpdate(
         context: Context,
@@ -34,7 +43,7 @@ class GoldRateWidgetProvider : AppWidgetProvider() {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
 
         // Сразу показываем последний известный курс, пока идёт загрузка
-        val cachedPrice = GoldRateRepository.cachedPricePerGram(context)
+        val cachedPrice = goldRateStore.pricePerGram()
         appWidgetIds.forEach { id ->
             appWidgetManager.updateAppWidget(id, buildViews(context, cachedPrice))
         }
@@ -44,8 +53,8 @@ class GoldRateWidgetProvider : AppWidgetProvider() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val price = withTimeoutOrNull(LOAD_TIMEOUT_MILLIS) {
-                    GoldRateRepository(context).loadGoldPricePerGram()
-                } ?: GoldRateRepository.cachedPricePerGram(context)
+                    goldRateRepository.loadGoldPricePerGram()
+                } ?: goldRateStore.pricePerGram()
                 appWidgetIds.forEach { id ->
                     appWidgetManager.updateAppWidget(id, buildViews(context, price))
                 }
@@ -84,13 +93,18 @@ class GoldRateWidgetProvider : AppWidgetProvider() {
 
         /** Обновляет все виджеты приложения последним сохранённым курсом. */
         fun refreshAll(context: Context) {
+            val price = GlobalStore.goldRateStore.pricePerGram()
             val appContext = context.applicationContext
             val manager = AppWidgetManager.getInstance(appContext)
             val ids = manager.getAppWidgetIds(
                 ComponentName(appContext, GoldRateWidgetProvider::class.java)
             )
-            val price = GoldRateRepository.cachedPricePerGram(appContext)
             ids.forEach { id -> manager.updateAppWidget(id, buildViews(appContext, price)) }
+        }
+
+        /** Доступ к зависимостям Koin из статического контекста. */
+        private object GlobalStore : KoinComponent {
+            val goldRateStore: GoldRateStore by inject()
         }
     }
 }

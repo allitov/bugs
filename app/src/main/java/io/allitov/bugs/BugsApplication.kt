@@ -1,7 +1,7 @@
 package io.allitov.bugs
 
 import android.app.Application
-import io.allitov.bugs.di.appModule
+import io.allitov.bugs.di.appModules
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 
@@ -12,7 +12,7 @@ class BugsApplication : Application() {
         super.onCreate()
         startKoin {
             androidContext(this@BugsApplication)
-            modules(appModule)
+            modules(appModules)
         }
     }
 }

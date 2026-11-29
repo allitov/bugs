@@ -31,20 +31,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        @Volatile
-        private var instance: AppDatabase? = null
-
-        /** Возвращает синглтон базы данных, создавая её при первом обращении. */
-        fun get(context: Context): AppDatabase =
-            instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    DATABASE_NAME
-                )
-                    .addMigrations(MIGRATION_1_2)
-                    .build()
-                    .also { instance = it }
-            }
+        /**
+         * Создаёт базу данных. Ручной кеш экземпляра больше не нужен:
+         * синглтоном управляет Koin.
+         */
+        fun build(context: Context): AppDatabase =
+            Room.databaseBuilder(
+                context.applicationContext,
+                AppDatabase::class.java,
+                DATABASE_NAME
+            )
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

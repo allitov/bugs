@@ -8,16 +8,22 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import io.allitov.bugs.data.AppDatabase
 import io.allitov.bugs.data.PlayerEntity
 import io.allitov.bugs.data.PlayerSession
+import io.allitov.bugs.data.ScoreDao
 import io.allitov.bugs.data.ScoreEntity
 import io.allitov.bugs.model.GameSettingsStore
 import io.allitov.bugs.model.GameStats
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 
 /** Экран итогов раунда: очки, попадания, промахи, точность и повторная игра. Результат сохраняется в базу. */
 class GameResultsActivity : AppCompatActivity() {
+
+    /** DAO рекордов, сессия игрока и настройки игры — из Koin. */
+    private val scoreDao: ScoreDao by inject()
+    private val playerSession: PlayerSession by inject()
+    private val settingsStore: GameSettingsStore by inject()
 
     private var scoreSaved = false
 
@@ -33,7 +39,7 @@ class GameResultsActivity : AppCompatActivity() {
             misses = intent.getIntExtra(EXTRA_MISSES, 0)
         )
 
-        val player = PlayerSession.current
+        val player = playerSession.current
         val playerView = findViewById<TextView>(R.id.tvResultPlayer)
         if (player != null) {
             playerView.visibility = View.VISIBLE
@@ -75,11 +81,11 @@ class GameResultsActivity : AppCompatActivity() {
             score = stats.score,
             hits = stats.hits,
             misses = stats.misses,
-            difficulty = GameSettingsStore.current.difficulty,
-            roundDurationSeconds = GameSettingsStore.current.roundDurationSeconds
+            difficulty = settingsStore.current.difficulty,
+            roundDurationSeconds = settingsStore.current.roundDurationSeconds
         )
         lifecycleScope.launch {
-            AppDatabase.get(applicationContext).scoreDao().insert(record)
+            scoreDao.insert(record)
         }
     }
 
